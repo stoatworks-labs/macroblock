@@ -22,6 +22,8 @@ was.
 
 In Resolume the grid follows the music.
 
+The [project page](https://stoatworks-labs.com/software/macroblock/) has the downloads, the [user guide](https://stoatworks-labs.com/software/macroblock/guide/) and the video.
+
 ![Macroblock's test frame through the shipped shaders: colour fields, a fine grid and a ramp](docs/hero.png)
 
 <sub>Rendered by the plugin's own offline harness in a headless GL context, not a Resolume screen capture. These are frames through the shaders it ships with.</sub>
