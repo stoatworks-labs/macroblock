@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Chunky Pixels" uniqueId="MB01" className="SW Macroblock">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Macroblock" type="DryWetEffect" uniqueTypeId="MB01" uniqueId="6657355855616" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Macroblock" type="FFGLEffect" uniqueTypeId="MB01" uniqueId="4173143658718" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamRange name="Chroma H" T="DOUBLE" default="0.09000000357627869" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Chroma V" T="DOUBLE" default="0.09000000357627869" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Link Chroma" T="BOOL" default="1" value="1"/>
+        <ParamRange name="Luma H" T="DOUBLE" default="0" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Luma V" T="DOUBLE" default="0" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Link Luma" T="BOOL" default="1" value="1"/>
+        <ParamChoice name="Matrix" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Average In" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Sampling" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Reconstruction" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Siting" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Block Steps" T="FLOAT" default="1" value="2" storeChoices="0"/>
+        <ParamChoice name="Preset" T="FLOAT" default="0" value="0" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="MB01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

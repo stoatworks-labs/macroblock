@@ -303,6 +303,31 @@ for check in --identity --constant --mean --alpha --full --cpu --presets --hosts
 done
 
 # ---------------------------------------------------------------------------
+head_ "Host behaviour"
+# ---------------------------------------------------------------------------
+# What a real host does to the plugin that no picture test does.
+#
+# --repeat: Resolume draws each instant several times -- preview, output,
+# thumbnails -- calling SetTime with the same time before each (measured in
+# Arena 7.29). Until 0.1.5 every one of those draws stepped the audio
+# analyser's release, hold, peak and refractory timers by 1/240 s, so the
+# audio side ran fast whenever a preview was open.
+#
+# --buffers: with audio driving the block size the lattice changes nearly every
+# frame, and until 0.1.5 every change destroyed and recreated two to four
+# framebuffers. The buffers now grow instead, and this requires the picture to
+# be bit-identical to the exactly-sized one across a sweep of block sizes and
+# an audio-driven run, with the allocation count down by at least ten times.
+for check in --repeat --buffers; do
+    if ./build/mbtest "$check" > "/tmp/macroblock${check}.log" 2>&1; then
+        ok "mbtest $check"
+    else
+        bad "mbtest $check -- see /tmp/macroblock${check}.log"
+        tail -12 "/tmp/macroblock${check}.log"
+    fi
+done
+
+# ---------------------------------------------------------------------------
 head_ "No dead controls"
 # ---------------------------------------------------------------------------
 # The only thing in the repo that catches a mistyped uniform name:
@@ -325,6 +350,29 @@ if [ -f demo/tools/check_shaders.py ]; then
         bad "the demo has drifted -- see /tmp/macroblock-demo.log"
         tail -20 /tmp/macroblock-demo.log
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# Resolume's own preset menu.
+#
+# presets/arena.json is generated from source/Presets.h by
+# tools/arena_presets_table.py, and the XML CMake compiles in is built from presets/arena.json by
+# stoatworks-backend/resolume-presets. Both must be current. The kit lives outside
+# this repo, so a machine without the backend checkout skips that half.
+# ---------------------------------------------------------------------------
+head_ "Arena presets: Resolume's own menu matches the Preset control"
+if python3 tools/arena_presets_table.py --check >/dev/null; then
+    ok "presets/arena.json agrees with source/Presets.h"
+else
+    bad "presets/arena.json is stale against source/Presets.h: run tools/arena_presets_table.py"
+fi
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [ ! -f "$KIT" ]; then
+    printf '  skip  %s\n' "presets/arena/**.xml against presets/arena.json -- no kit at $KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+    ok "presets/arena/**.xml agrees with presets/arena.json"
+else
+    bad "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 # ---------------------------------------------------------------------------

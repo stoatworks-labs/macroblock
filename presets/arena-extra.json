@@ -1,0 +1,29 @@
+{
+  "both": [
+    {
+      "name": "Chunky Pixels",
+      "params": {
+        "Chroma H": 0.5,
+        "Chroma V": 0.5,
+        "Link Chroma": true,
+        "Luma H": 0.5,
+        "Luma V": 0.5,
+        "Link Luma": true,
+        "Block Steps": "Powers of 2"
+      }
+    },
+    {
+      "name": "Broadcast Smear",
+      "params": {
+        "Chroma H": 0.25,
+        "Chroma V": 0.0,
+        "Link Chroma": false,
+        "Luma H": 0.0,
+        "Luma V": 0.0,
+        "Matrix": "Rec. 601",
+        "Reconstruction": "Smooth",
+        "Siting": "Co-sited"
+      }
+    }
+  ]
+}

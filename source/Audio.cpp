@@ -17,9 +17,19 @@ constexpr int kBandRange[ static_cast< int >( Band::Count ) ][ 2 ] = {
 /// A one-pole coefficient for a time constant, given the frame length. Returns
 /// 1 -- snap straight to the target -- for a time constant of zero, which is
 /// what an operator asking for no smoothing means.
+///
+/// And 0 when no time has passed, whatever the time constant: no time is no
+/// step, not a whole one. This used to return 1 for that too, which made a
+/// zero-length frame -- Resolume drawing one instant again for its preview --
+/// drop every falling envelope, the peak and a latched Step value straight to
+/// their targets. Zero is tested first so that a hold of zero, a spike on each
+/// hit, still lasts its frame when the frame is drawn twice.
 float coefficient( float dt, float tau )
 {
-	if( tau <= 1e-4f || dt <= 0.0f )
+	if( dt <= 0.0f )
+		return 0.0f;
+
+	if( tau <= 1e-4f )
 		return 1.0f;
 
 	return 1.0f - std::exp( -dt / tau );

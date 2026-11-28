@@ -1,0 +1,301 @@
+{
+  "SW Macroblock": {
+    "uid": "MB01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0,
+        "drywet": true
+      },
+      {
+        "name": "Chroma H",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.09000000357627869
+      },
+      {
+        "name": "Chroma V",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.09000000357627869
+      },
+      {
+        "name": "Link Chroma",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Luma H",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Luma V",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Link Luma",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Matrix",
+        "type": "choice",
+        "options": [
+          "Rec. 709",
+          "Rec. 601",
+          "Rec. 2020",
+          "YCoCg"
+        ],
+        "default": "Rec. 709",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Average In",
+        "type": "choice",
+        "options": [
+          "Gamma (broadcast)",
+          "Linear light"
+        ],
+        "default": "Gamma (broadcast)",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Sampling",
+        "type": "choice",
+        "options": [
+          "Average",
+          "Point"
+        ],
+        "default": "Average",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Reconstruction",
+        "type": "choice",
+        "options": [
+          "Blocky",
+          "Smooth"
+        ],
+        "default": "Blocky",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Siting",
+        "type": "choice",
+        "options": [
+          "Centred",
+          "Co-sited"
+        ],
+        "default": "Centred",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Block Steps",
+        "type": "choice",
+        "options": [
+          "Free",
+          "Integer",
+          "Powers of 2"
+        ],
+        "default": "Integer",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Audio",
+        "type": "choice",
+        "options": [
+          "Local",
+          "Composition",
+          "External"
+        ],
+        "default": "Composition",
+        "values": [
+          2.0,
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Audio Mode",
+        "type": "choice",
+        "options": [
+          "Off",
+          "Follow",
+          "Step",
+          "Gate"
+        ],
+        "default": "Follow",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Chroma Audio",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.625
+      },
+      {
+        "name": "Chroma Band",
+        "type": "choice",
+        "options": [
+          "Full range",
+          "Low",
+          "Mid",
+          "High"
+        ],
+        "default": "Low",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Luma Audio",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Luma Band",
+        "type": "choice",
+        "options": [
+          "Full range",
+          "Low",
+          "Mid",
+          "High"
+        ],
+        "default": "Full range",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Attack",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Release",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Sensitivity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Hold",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Show Grid",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "4:2:2",
+          "4:2:0",
+          "4:1:1 (DV)",
+          "4:1:0 (Video CD)",
+          "Cheap Converter",
+          "Colour Bleed",
+          "Single Chroma",
+          "Luma Mosaic",
+          "Blocks",
+          "Wrong Space"
+        ],
+        "default": "Custom",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0,
+          10.0
+        ],
+        "default_value": 0.0
+      }
+    ]
+  }
+}

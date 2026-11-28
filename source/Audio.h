@@ -94,7 +94,11 @@ class Analyser
 {
 public:
 	/// `bins` is what the host handed over; `count` may be less than kBins if it
-	/// handed over fewer. `dt` is the frame in seconds.
+	/// handed over fewer. `dt` is the frame in seconds. A `dt` of zero moves no
+	/// envelope, peak, hold or timer -- but the plugin does not call this at all
+	/// for an instant drawn again (Clock::Repeated()), because a repeat has no
+	/// new spectrum either and measuring flux against itself would clear an
+	/// onset the real frame just detected.
 	void Update( const float* bins, int count, float dt, const Settings& settings );
 
 	/// The modulation value for this band under this rule, 0..1.

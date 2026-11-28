@@ -1,0 +1,228 @@
+{
+  "SW Macroblock": {
+    "kind": "effect",
+    "uid": "MB01",
+    "keep": [
+      "Audio",
+      "Audio Mode",
+      "Chroma Audio",
+      "Chroma Band",
+      "Luma Audio",
+      "Luma Band",
+      "Attack",
+      "Release",
+      "Sensitivity",
+      "Hold",
+      "Show Grid",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "4-2-2",
+        "params": {
+          "Chroma H": 0.08333333333333333,
+          "Chroma V": 0.0,
+          "Link Chroma": false,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Co-sited",
+          "Block Steps": "Integer",
+          "Preset": "4:2:2"
+        }
+      },
+      {
+        "name": "4-2-0",
+        "params": {
+          "Chroma H": 0.08333333333333333,
+          "Chroma V": 0.08333333333333333,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Co-sited",
+          "Block Steps": "Integer",
+          "Preset": "4:2:0"
+        }
+      },
+      {
+        "name": "4-1-1 (DV)",
+        "params": {
+          "Chroma H": 0.16666666666666666,
+          "Chroma V": 0.0,
+          "Link Chroma": false,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Co-sited",
+          "Block Steps": "Integer",
+          "Preset": "4:1:1 (DV)"
+        }
+      },
+      {
+        "name": "4-1-0 (Video CD)",
+        "params": {
+          "Chroma H": 0.16666666666666666,
+          "Chroma V": 0.16666666666666666,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Co-sited",
+          "Block Steps": "Integer",
+          "Preset": "4:1:0 (Video CD)"
+        }
+      },
+      {
+        "name": "Cheap Converter",
+        "params": {
+          "Chroma H": 0.16666666666666666,
+          "Chroma V": 0.16666666666666666,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Point",
+          "Reconstruction": "Blocky",
+          "Siting": "Co-sited",
+          "Block Steps": "Integer",
+          "Preset": "Cheap Converter"
+        }
+      },
+      {
+        "name": "Colour Bleed",
+        "params": {
+          "Chroma H": 0.3333333333333333,
+          "Chroma V": 0.3333333333333333,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Smooth",
+          "Siting": "Centred",
+          "Block Steps": "Integer",
+          "Preset": "Colour Bleed"
+        }
+      },
+      {
+        "name": "Single Chroma",
+        "params": {
+          "Chroma H": 1.0,
+          "Chroma V": 1.0,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Centred",
+          "Block Steps": "Integer",
+          "Preset": "Single Chroma"
+        }
+      },
+      {
+        "name": "Luma Mosaic",
+        "params": {
+          "Chroma H": 0.0,
+          "Chroma V": 0.0,
+          "Link Chroma": true,
+          "Luma H": 0.25,
+          "Luma V": 0.25,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Centred",
+          "Block Steps": "Integer",
+          "Preset": "Luma Mosaic"
+        }
+      },
+      {
+        "name": "Blocks",
+        "params": {
+          "Chroma H": 0.25,
+          "Chroma V": 0.25,
+          "Link Chroma": true,
+          "Luma H": 0.25,
+          "Luma V": 0.25,
+          "Link Luma": true,
+          "Matrix": "Rec. 709",
+          "Average In": "Gamma (broadcast)",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Centred",
+          "Block Steps": "Integer",
+          "Preset": "Blocks"
+        }
+      },
+      {
+        "name": "Wrong Space",
+        "params": {
+          "Chroma H": 0.25,
+          "Chroma V": 0.25,
+          "Link Chroma": true,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Link Luma": true,
+          "Matrix": "YCoCg",
+          "Average In": "Linear light",
+          "Sampling": "Average",
+          "Reconstruction": "Blocky",
+          "Siting": "Centred",
+          "Block Steps": "Integer",
+          "Preset": "Wrong Space"
+        }
+      },
+      {
+        "name": "Chunky Pixels",
+        "params": {
+          "Chroma H": 0.5,
+          "Chroma V": 0.5,
+          "Link Chroma": true,
+          "Luma H": 0.5,
+          "Luma V": 0.5,
+          "Link Luma": true,
+          "Block Steps": "Powers of 2"
+        }
+      },
+      {
+        "name": "Broadcast Smear",
+        "params": {
+          "Chroma H": 0.25,
+          "Chroma V": 0.0,
+          "Link Chroma": false,
+          "Luma H": 0.0,
+          "Luma V": 0.0,
+          "Matrix": "Rec. 601",
+          "Reconstruction": "Smooth",
+          "Siting": "Co-sited"
+        }
+      }
+    ]
+  }
+}

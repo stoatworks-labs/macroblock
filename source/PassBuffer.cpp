@@ -2,6 +2,8 @@
 
 #include <ffglex/FFGLScopedFBOBinding.h>
 
+#include <algorithm>
+
 using namespace ffglex;
 
 namespace macroblock
@@ -21,6 +23,28 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 	if( fboID != 0 && width == requestedWidth && height == requestedHeight && internalColorFormat == format )
 		return true;
 
+	return allocate( requestedWidth, requestedHeight, format );
+}
+
+bool PassBuffer::Reserve( GLsizei requestedWidth, GLsizei requestedHeight, GLint format )
+{
+	if( requestedWidth <= 0 || requestedHeight <= 0 )
+		return false;
+
+	if( fboID != 0 && internalColorFormat == format )
+	{
+		if( width >= requestedWidth && height >= requestedHeight )
+			return true;
+
+		requestedWidth  = std::max( requestedWidth, width );
+		requestedHeight = std::max( requestedHeight, height );
+	}
+
+	return allocate( requestedWidth, requestedHeight, format );
+}
+
+bool PassBuffer::allocate( GLsizei requestedWidth, GLsizei requestedHeight, GLint format )
+{
 	//What the active texture unit had bound before we started. Initialise()
 	//sizes its colour texture under a ScopedTextureBinding, and those clear to
 	//0 on scope exit instead of restoring -- so without this, allocating a
@@ -36,6 +60,8 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 		glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( previousTexture ) );
 		return false;
 	}
+
+	++allocations;
 
 	//A freshly allocated framebuffer's contents are undefined, and undefined is
 	//not a subtle artefact -- it is whatever texture memory the driver handed

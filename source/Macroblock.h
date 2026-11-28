@@ -90,6 +90,26 @@ public:
 		clock.SetScaleForTest( scale );
 	}
 
+	/// How many times the pass buffers have been (re)allocated: the two rows
+	/// buffers, and the two grids. The harness counts these; nothing else
+	/// reads them.
+	unsigned int RowsAllocationsForTest() const
+	{
+		return chromaRows.Allocations() + lumaRows.Allocations();
+	}
+	unsigned int GridAllocationsForTest() const
+	{
+		return chromaGrid.Allocations() + lumaGrid.Allocations();
+	}
+
+	/// Size every buffer exactly to its lattice and reallocate on any change --
+	/// the policy before 0.1.5 -- instead of growing them. The harness renders
+	/// both ways and requires the same picture to the bit.
+	void SetExactBuffersForTest( bool exact )
+	{
+		exactBuffers = exact;
+	}
+
 private:
 	controls::HostValues hostValues() const;
 	bool compileShaders();
@@ -108,9 +128,17 @@ private:
 	/// supposed last word -- see the note on hostSaid below.
 	void seedHostSaid();
 
-	/// Allocate every buffer this frame needs, at these lattices. Called once
-	/// per frame before anything binds a texture, and a no-op unless something
-	/// changed.
+	/// Make room in every buffer this frame needs, at these lattices. Called
+	/// once per frame before anything binds a texture, and a no-op unless a
+	/// lattice has outgrown its buffers.
+	///
+	/// Grow-only, because audio moves the lattice nearly every frame and a
+	/// buffer sized exactly to it was a reallocation nearly every frame. The
+	/// rows buffers grow to a power of two across by the frame's height, and
+	/// so do the grids under Blocky. Under Smooth (`smooth`) the grids stay
+	/// sized to the lattice, because the sampler's bilinear filter is the one
+	/// reader whose answer depends on the size of the texture -- see the
+	/// definition.
 	///
 	/// All of it up front, never mid-chain: `FFGLFBO::Initialise` sizes its
 	/// colour texture under a scoped binding, and every `ffglex::Scoped*`
@@ -119,7 +147,7 @@ private:
 	/// pass is reading. The symptom is the dangerous part: correct on every
 	/// frame except the one that allocates.
 	bool ensureBuffers( const sampling::Grid& chroma, bool chromaActive,
-	                    const sampling::Grid& luma, bool lumaActive );
+	                    const sampling::Grid& luma, bool lumaActive, bool smooth );
 
 	/// One lattice, reduced into `grid`. `rows` is the intermediate.
 	void reduce( ProcessOpenGLStruct* pGL, GLuint sourceTexture, const sampling::Grid& lattice,
@@ -149,6 +177,9 @@ private:
 	PassBuffer chromaGrid;
 	PassBuffer lumaRows;
 	PassBuffer lumaGrid;
+
+	/// The pre-0.1.5 buffer policy, for the harness. See SetExactBuffersForTest.
+	bool exactBuffers = false;
 
 	Clock clock;
 	audio::Analyser analyser;

@@ -9,10 +9,16 @@ namespace macroblock
 
     Three things on top of the SDK's FFGLFBO.
 
-    **It reallocates only when it has to.** `Ensure()` is called every frame and
-    is a no-op in the overwhelming majority of them. Macroblock's buffers are sized
-    off the composition, so they change when somebody drags the composition
-    resolution and at no other time.
+    **It reallocates only when it has to.** `Reserve()` is called every frame
+    and only ever grows the buffer, so it is a no-op on almost all of them.
+    Macroblock's buffers are sized off the LATTICE, not the composition -- a
+    reduction is one texel per cell -- and with audio driving the block size
+    the cell count changes nearly every frame. Sized exactly, as `Ensure()`
+    does, that destroyed and recreated two to four framebuffers per frame for
+    as long as the music played. Grown instead, a buffer settles at the largest
+    lattice it has been asked for, and the passes draw into the corner of it
+    the lattice needs. That is only safe for a buffer read by integer texel;
+    MacroblockPlugin::ensureBuffers says which are, and why the other is not.
 
     **It actually frees its colour texture.** `ffglex::FFGLFBO::Release()`
     deletes the framebuffer and the depth renderbuffer, then tests
@@ -25,19 +31,19 @@ namespace macroblock
     `ScopedTextureBinding`, and every `ffglex::Scoped*` binding **clears to 0 on
     scope exit rather than restoring** -- so allocating a buffer silently
     unbinds whatever was on the active texture unit. Anything that binds its
-    input before calling `Ensure()` reads texture 0 for exactly the frames on
-    which an allocation happened: the frame after load, and one frame each time
-    a resolution drag reallocates. Correct on every frame except those.
+    input before calling `Ensure()` or `Reserve()` reads texture 0 for exactly
+    the frames on which an allocation happened: the frame after load, and one
+    frame each time a buffer grows. Correct on every frame except those.
 
-    Macroblock is safe by construction -- `ProcessOpenGL` calls every `Ensure()`
-    before it binds anything -- and `Ensure()` also saves and restores
+    Macroblock is safe by construction -- `ProcessOpenGL` makes every
+    allocation before it binds anything -- and both calls also save and restore
     `GL_TEXTURE_BINDING_2D` so that stops being a thing a future edit can undo
     by moving one line.
 
     **It has no depth buffer.** `FFGLFBO::Initialise()` always attaches a
     24-bit depth renderbuffer the size of the picture, and nothing here draws
-    with depth: at 4K that is about 32 MB a buffer for nothing. Ensure()
-    allocates through InitialiseColourOnly() instead, the same steps with the
+    with depth: at 4K that is about 32 MB a buffer for nothing. Both calls
+    allocate through InitialiseColourOnly() instead, the same steps with the
     colour texture alone.
 */
 class PassBuffer : public ffglex::FFGLFBO
@@ -45,10 +51,28 @@ class PassBuffer : public ffglex::FFGLFBO
 public:
 	~PassBuffer();
 
-	/// Allocate at this size and format, reusing the existing buffer if it
-	/// already matches. Newly allocated buffers are cleared: a pass that reads
-	/// a buffer before anything has written it reads this.
+	/// Allocate at exactly this size and format, reusing the existing buffer
+	/// only if it already matches. Newly allocated buffers are cleared: a pass
+	/// that reads a buffer before anything has written it reads this.
+	///
+	/// Every change of size is a reallocation. That was the policy for every
+	/// buffer here until 0.1.5; it is still the one for Smooth's grids (see
+	/// MacroblockPlugin::ensureBuffers), and it is how the harness renders the
+	/// old way to compare against -- MacroblockPlugin::SetExactBuffersForTest.
 	bool Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint format );
+
+	/// Make the buffer at least this big, growing it if it is not and never
+	/// shrinking it. A buffer that grows keeps whichever is larger on each axis
+	/// of what it had and what was asked for, so a lattice alternating between
+	/// wide-and-short and narrow-and-tall settles rather than reallocating on
+	/// every swap. Cleared when it is allocated, like Ensure().
+	bool Reserve( GLsizei requestedWidth, GLsizei requestedHeight, GLint format );
+
+	/// How many times this buffer has been (re)allocated. For the harness.
+	unsigned int Allocations() const
+	{
+		return allocations;
+	}
 
 	/// Release everything, including the colour texture the SDK forgets.
 	void Destroy();
@@ -59,6 +83,12 @@ public:
 	}
 
 private:
+	/// Release whatever is there and allocate afresh at exactly this size,
+	/// cleared, with the caller's texture binding preserved.
+	bool allocate( GLsizei requestedWidth, GLsizei requestedHeight, GLint format );
+
+	unsigned int allocations = 0;
+
 	/// FFGLFBO::Initialise() less the depth renderbuffer: the framebuffer, the
 	/// colour texture and its attachment, and everything released again if
 	/// the framebuffer is not complete.

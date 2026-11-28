@@ -28,6 +28,8 @@
 	    --full            the end stop really is one chroma value for the frame
 	    --cpu             the GPU and the OpenFX CPU renderer agree
 	    --audio           the analyser's three rules, on a synthetic spectrum
+	    --repeat          an instant drawn three times is an instant drawn once
+	    --buffers         grown pass buffers give the picture exact ones did
 	    --presets         every factory preset is distinct and non-degenerate
 	    --hosts           presets survive every host behaviour
 	    --sheet PATH      a contact sheet of every preset
@@ -1573,6 +1575,430 @@ int checkAudio()
 }
 
 //---------------------------------------------------------------------------
+// --repeat
+//---------------------------------------------------------------------------
+/**
+	The same instant drawn three times must leave the plugin where drawing it
+	once does.
+
+	Resolume draws each frame for its preview, its output and its thumbnails,
+	calling SetTime with the same time before every one of them (measured in
+	Arena 7.29), so anything that steps per call rather than per unit of time
+	runs fast there -- and faster the more places the layer is on screen. Two
+	instances get the same spectrum on the same 60 fps clock: loud for five
+	frames, silent, then two clicks four frames apart. One is drawn once per
+	frame and the other three times, and the analyser's every output, the
+	lattice it chose and the picture have to agree, frame by frame.
+
+	Each part of the stimulus is there for a timer. The silence runs the
+	release, the peak decay and Step's hold; the clicks are closer together
+	than the refractory period at 60 fps but not at the rate the repeats used to
+	add up to, so a refractory timer that ran fast fires twice where it should
+	fire once.
+
+	Then the other half of the rule: a clock that never moves is a stuck clock
+	rather than a long repeat, and the audio side must still animate on it.
+*/
+int checkRepeat()
+{
+	const int width  = 320;
+	const int height = 180;
+
+	Rig rig       = makeRig( width, height, makeScene( width, height ) );
+	Target thrice = makeTarget( width, height );
+
+	//The defaults, audio included: Follow, with the chroma lattice on the Low
+	//band. Every other check silences the audio; this one is about nothing else.
+	MacroblockPlugin once;
+	MacroblockPlugin repeated;
+	once.SetClockScaleForTest( 1.0 );
+	repeated.SetClockScaleForTest( 1.0 );
+
+	auto spectrumAt = []( int frame ) {
+		if( frame < 5 )
+			return 0.8f;
+		if( frame == 10 || frame == 14 )
+			return 0.5f;
+		return 0.0f;
+	};
+
+	auto push = []( MacroblockPlugin& plugin, float level ) {
+		for( int i = 0; i < audio::kBins; ++i )
+			plugin.SetParamElementValue( PT_AUDIO_FFT, static_cast< unsigned int >( i ), level );
+	};
+
+	constexpr audio::Band kBands[] = { audio::Band::Full, audio::Band::Low, audio::Band::Mid, audio::Band::High };
+
+	const int frames      = 24;
+	float worst           = 0.0f;
+	int latticeDiffers    = 0;
+	int picturesDiffer    = 0;
+	size_t differing      = 0;
+	float fallOnce        = 0.0f;
+	float fallThrice      = 0.0f;
+	float peakOnce        = 0.0f;
+	int smallestCells     = 1 << 30;
+	int largestCells      = 0;
+	bool ok               = true;
+
+	for( int frame = 0; frame < frames && ok; ++frame )
+	{
+		const float level = spectrumAt( frame );
+		const double now  = static_cast< double >( frame ) / 60.0;
+
+		push( once, level );
+		push( repeated, level );
+
+		once.SetTime( now );
+		ok = render( once, rig.target, rig.input, width, height );
+
+		for( int pass = 0; pass < 3 && ok; ++pass )
+		{
+			repeated.SetTime( now );
+			ok = render( repeated, thrice, rig.input, width, height );
+		}
+
+		for( const audio::Band band : kBands )
+		{
+			for( const audio::Mode mode : { audio::Mode::Follow, audio::Mode::Step, audio::Mode::Gate } )
+				worst = std::max( worst, std::fabs( once.Analyser().Value( band, mode )
+				                                    - repeated.Analyser().Value( band, mode ) ) );
+		}
+
+		const sampling::Grid& a = once.LastChromaGrid();
+		const sampling::Grid& b = repeated.LastChromaGrid();
+		if( a.x.cells != b.x.cells || a.y.cells != b.y.cells || a.x.size != b.x.size || a.y.size != b.y.size )
+			++latticeDiffers;
+
+		//Every frame's picture, not only the last: the lattices converge again
+		//once the envelopes have both reached the floor, so the end frame alone
+		//can agree while most of the run did not.
+		if( ok )
+		{
+			const std::vector< float > pictureOnce   = readFloat( rig.target );
+			const std::vector< float > pictureThrice = readFloat( thrice );
+			size_t here                              = 0;
+			for( size_t i = 0; i < pictureOnce.size(); ++i )
+			{
+				if( pictureOnce[ i ] != pictureThrice[ i ] )
+					++here;
+			}
+			if( here != 0 )
+				++picturesDiffer;
+			differing = std::max( differing, here );
+		}
+
+		smallestCells = std::min( smallestCells, a.x.cells );
+		largestCells  = std::max( largestCells, a.x.cells );
+
+		const float low = once.Analyser().Level( audio::Band::Low );
+		peakOnce        = std::max( peakOnce, low );
+		if( frame == 7 )
+		{
+			fallOnce   = low;
+			fallThrice = repeated.Analyser().Level( audio::Band::Low );
+		}
+	}
+
+	const unsigned long long onsetsOnce   = once.Analyser().Onsets();
+	const unsigned long long onsetsThrice = repeated.Analyser().Onsets();
+
+	//------------------------------------------------------------------
+	// A clock that never moves.
+	//------------------------------------------------------------------
+	MacroblockPlugin stuck;
+	stuck.SetClockScaleForTest( 1.0 );
+	float stuckLoud = 0.0f;
+	float stuckEnd  = 0.0f;
+	for( int draw = 0; draw < 64 && ok; ++draw )
+	{
+		push( stuck, draw < 3 ? 0.8f : 0.0f );
+		stuck.SetTime( 1.0 );
+		ok = render( stuck, thrice, rig.input, width, height );
+		if( draw == 2 )
+			stuckLoud = stuck.Analyser().Level( audio::Band::Low );
+	}
+	stuckEnd = stuck.Analyser().Level( audio::Band::Low );
+
+	releaseTarget( thrice );
+	releaseRig( rig );
+
+	if( !ok )
+	{
+		std::printf( "render failed\n" );
+		return 1;
+	}
+
+	std::printf( "Low level two frames into the silence:  %.4f drawn once, %.4f drawn three times\n",
+	             fallOnce, fallThrice );
+	std::printf( "onsets over %d frames:                  %llu drawn once, %llu drawn three times\n",
+	             frames, onsetsOnce, onsetsThrice );
+	std::printf( "largest analyser difference:            %.6f\n", worst );
+	std::printf( "frames whose lattice differed:          %d of %d (chroma cells ran %d..%d)\n",
+	             latticeDiffers, frames, smallestCells, largestCells );
+	std::printf( "frames whose picture differed:          %d of %d (at worst %zu of %d components)\n",
+	             picturesDiffer, frames, differing, width * height * 4 );
+	std::printf( "stuck clock, Low level:                 %.4f after the loud draws, %.4f 61 draws later\n",
+	             stuckLoud, stuckEnd );
+
+	//Exact, not a tolerance. A repeat that really is a no-op leaves nothing to
+	//round, and the failure this exists for is several percent, not a bit.
+	//
+	//The other conditions are the controls. The envelope has to be part way
+	//down at frame 7 and the lattice has to have moved, or a plugin whose audio
+	//side did nothing at all would pass; and the stuck clock has to fall, or a
+	//plugin that treated every repeat as a repeat forever would pass too.
+	const bool same    = worst == 0.0f && latticeDiffers == 0 && picturesDiffer == 0 && onsetsOnce == onsetsThrice;
+	const bool alive   = fallOnce > 0.05f && fallOnce < 0.95f * peakOnce && smallestCells != largestCells;
+	const bool animate = stuckEnd < 0.5f * stuckLoud;
+
+	std::printf( "\n%s\n", !same      ? "FAIL: drawing each frame three times changed what the plugin did"
+	                       : !alive   ? "FAIL: the audio side never moved, so this measured nothing"
+	                       : !animate ? "FAIL: a clock that never moves froze the audio side"
+	                                  : "drawn once and drawn three times are the same" );
+	return same && alive && animate ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --buffers
+//---------------------------------------------------------------------------
+/**
+	The pass buffers grow instead of being reallocated, and the picture cannot
+	tell.
+
+	Before 0.1.5 every buffer was sized exactly to its lattice, and with audio
+	driving the block size the lattice changes nearly every frame -- so two to
+	four framebuffers were destroyed and recreated per frame for as long as the
+	music played. Now the rows buffers, and the grids under Blocky, grow to the
+	largest lattice they have been asked for and the passes draw into the
+	corner of that. Smooth's grids stay exactly sized: the sampler's bilinear
+	filter does not give the same answer from a larger texture (see
+	ensureBuffers), and this check is what found that out.
+
+	Two claims, both measured against the old policy, which the plugin keeps
+	behind SetExactBuffersForTest so there is something to measure against:
+
+	**The same picture, to the bit.** Every block size in a sweep across the
+	travel, every Steps rule, both reconstructions, both sitings, both filters,
+	with chroma and luma on separate lattices and on a shared one. Rendered by
+	an exactly-sized plugin, by one whose buffers were grown to the finest
+	lattice first (so every later frame draws into a corner of a larger
+	buffer), and by a fresh one that grows part way through.
+
+	**Far fewer allocations.** The click train --tone plays, at 60 fps, through
+	the defaults and then through a patch with Smooth and both lattices on the
+	music, counting allocations under each policy and checking the two pictures
+	agree on every frame of it. Under Smooth the grids still follow the
+	lattice, so there it is the rows buffers -- cells across by the whole frame
+	height, the large ones -- that have to stop reallocating.
+*/
+int checkBuffers()
+{
+	const int width  = 640;
+	const int height = 360;
+
+	Rig rig = makeRig( width, height, makeScene( width, height ) );
+	Target exactTarget = makeTarget( width, height );
+	Target grownTarget = makeTarget( width, height );
+	Target freshTarget = makeTarget( width, height );
+
+	struct Lattice
+	{
+		float chromaH, chromaV, lumaH, lumaV;
+		int steps, reconstruct, siting, filter;
+	};
+
+	std::vector< Lattice > sweep;
+	const int positions = 23;
+	for( int i = 0; i < positions; ++i )
+	{
+		//Not in order: up and down the travel, so the fresh plugin's buffers
+		//have to grow part way through rather than only at the start.
+		const int k     = ( i * 7 ) % positions;
+		const float t   = 0.03f + 0.97f * static_cast< float >( k ) / static_cast< float >( positions - 1 );
+		const bool same = ( i % 3 ) == 0;
+
+		for( int steps = 0; steps < static_cast< int >( sampling::Steps::Count ); ++steps )
+			for( int reconstruct = 0; reconstruct < 2; ++reconstruct )
+				for( int siting = 0; siting < 2; ++siting )
+					for( int filter = 0; filter < 2; ++filter )
+						sweep.push_back( { t, 0.8f * t, same ? t : 0.6f * ( 1.0f - t ) + 0.05f,
+						                   same ? 0.8f * t : 0.35f, steps, reconstruct, siting, filter } );
+	}
+
+	auto apply = []( MacroblockPlugin& plugin, const Lattice& l ) {
+		plugin.SetFloatParameter( PT_CHROMA_LINK, 0.0f );
+		plugin.SetFloatParameter( PT_LUMA_LINK, 0.0f );
+		plugin.SetFloatParameter( PT_CHROMA_H, l.chromaH );
+		plugin.SetFloatParameter( PT_CHROMA_V, l.chromaV );
+		plugin.SetFloatParameter( PT_LUMA_H, l.lumaH );
+		plugin.SetFloatParameter( PT_LUMA_V, l.lumaV );
+		plugin.SetFloatParameter( PT_STEPS, static_cast< float >( l.steps ) );
+		plugin.SetFloatParameter( PT_RECONSTRUCT, static_cast< float >( l.reconstruct ) );
+		plugin.SetFloatParameter( PT_SITING, static_cast< float >( l.siting ) );
+		plugin.SetFloatParameter( PT_FILTER, static_cast< float >( l.filter ) );
+	};
+
+	MacroblockPlugin exact;
+	MacroblockPlugin grown;
+	MacroblockPlugin fresh;
+	exact.SetExactBuffersForTest( true );
+	for( MacroblockPlugin* plugin : { &exact, &grown, &fresh } )
+		muteAudio( *plugin );
+
+	bool ok = true;
+
+	//Grown to the finest lattice the sweep reaches, before the sweep starts.
+	apply( grown, { 0.03f, 0.03f * 0.8f, 0.03f, 0.03f * 0.8f, 0, 1, 0, 0 } );
+	ok = render( grown, grownTarget, rig.input, width, height );
+
+	int grownDiffer = 0;
+	int freshDiffer = 0;
+	int smooth      = 0;
+	int compared    = 0;
+	for( const Lattice& l : sweep )
+	{
+		if( !ok )
+			break;
+
+		apply( exact, l );
+		apply( grown, l );
+		apply( fresh, l );
+		ok = render( exact, exactTarget, rig.input, width, height )
+		     && render( grown, grownTarget, rig.input, width, height )
+		     && render( fresh, freshTarget, rig.input, width, height );
+		if( !ok )
+			break;
+
+		//The lattice has to be doing something, or the comparison is the
+		//exact bypass against itself.
+		if( !exact.LastChromaGrid().active() )
+			continue;
+
+		++compared;
+		if( l.reconstruct == 1 )
+			++smooth;
+
+		const std::vector< float > want = readFloat( exactTarget );
+		const bool grownSame = readFloat( grownTarget ) == want;
+		const bool freshSame = readFloat( freshTarget ) == want;
+
+		if( !grownSame || !freshSame )
+		{
+			if( grownDiffer + freshDiffer < 6 )
+				std::printf( "   differs (%s%s): chroma %.3f px x %.3f px, steps %d, %s, siting %d, filter %d\n",
+				             grownSame ? "" : "grown ", freshSame ? "" : "fresh",
+				             exact.LastChromaGrid().x.size, exact.LastChromaGrid().y.size, l.steps,
+				             l.reconstruct ? "smooth" : "blocky", l.siting, l.filter );
+			grownDiffer += grownSame ? 0 : 1;
+			freshDiffer += freshSame ? 0 : 1;
+		}
+	}
+
+	std::printf( "sweep: %d lattices (%d Smooth), exact vs grown first: %d differ, exact vs growing: %d differ\n",
+	             compared, smooth, grownDiffer, freshDiffer );
+	std::printf( "       rows allocations over the sweep: %u exact, %u grown first, %u growing\n",
+	             exact.RowsAllocationsForTest(), grown.RowsAllocationsForTest(), fresh.RowsAllocationsForTest() );
+
+	//------------------------------------------------------------------
+	// The music moving the lattice, which is where the allocations were.
+	//------------------------------------------------------------------
+	struct Run
+	{
+		const char* name;
+		bool smoothBoth;
+	};
+
+	bool fewer        = true;
+	bool allSame      = true;
+	bool moved        = true;
+	const int frames  = 300;
+
+	for( const Run& run : { Run { "defaults", false }, Run { "Smooth, luma on Mid", true } } )
+	{
+		MacroblockPlugin before;
+		MacroblockPlugin after;
+		before.SetExactBuffersForTest( true );
+
+		for( MacroblockPlugin* plugin : { &before, &after } )
+		{
+			plugin->SetClockScaleForTest( 1.0 );
+			if( run.smoothBoth )
+			{
+				plugin->SetFloatParameter( PT_RECONSTRUCT, 1.0f );
+				plugin->SetFloatParameter( PT_LUMA_H, 0.15f );
+				plugin->SetFloatParameter( PT_AUDIO_LUMA, 0.85f );
+				plugin->SetFloatParameter( PT_AUDIO_LUMA_BAND, static_cast< float >( audio::Band::Mid ) );
+			}
+		}
+
+		int changes       = 0;
+		int differ        = 0;
+		int lastCells     = -1;
+		int lastLumaCells = -1;
+		for( int frame = 0; frame < frames && ok; ++frame )
+		{
+			for( MacroblockPlugin* plugin : { &before, &after } )
+			{
+				injectSpectrum( *plugin, frame );
+				plugin->SetTime( static_cast< double >( frame ) / 60.0 );
+			}
+
+			ok = render( before, exactTarget, rig.input, width, height )
+			     && render( after, grownTarget, rig.input, width, height );
+			if( !ok )
+				break;
+
+			const int cells     = before.LastChromaGrid().x.cells * 100000 + before.LastChromaGrid().y.cells;
+			const int lumaCells = before.LastLumaGrid().x.cells * 100000 + before.LastLumaGrid().y.cells;
+			if( frame > 0 && ( cells != lastCells || lumaCells != lastLumaCells ) )
+				++changes;
+			lastCells     = cells;
+			lastLumaCells = lumaCells;
+
+			if( readFloat( exactTarget ) != readFloat( grownTarget ) )
+				++differ;
+		}
+
+		const unsigned int rowsWas  = before.RowsAllocationsForTest();
+		const unsigned int rowsNow  = after.RowsAllocationsForTest();
+		const unsigned int gridsWas = before.GridAllocationsForTest();
+		const unsigned int gridsNow = after.GridAllocationsForTest();
+		std::printf( "%-20s %d frames, lattice changed on %d, %d frames differ\n", run.name, frames, changes,
+		             differ );
+		std::printf( "%-20s allocations before -> after: rows %u -> %u, grids %u -> %u\n", "", rowsWas, rowsNow,
+		             gridsWas, gridsNow );
+
+		//A tenfold drop at least, and a bound that does not depend on how long
+		//the music plays: each buffer reaches its size in doublings. Under
+		//Smooth only the rows buffers are held to it.
+		const unsigned int was = run.smoothBoth ? rowsWas : rowsWas + gridsWas;
+		const unsigned int now = run.smoothBoth ? rowsNow : rowsNow + gridsNow;
+		fewer   = fewer && now * 10 <= was && now <= 4 * 12;
+		allSame = allSame && differ == 0;
+		moved   = moved && changes > frames / 4;
+	}
+
+	releaseTarget( exactTarget );
+	releaseTarget( grownTarget );
+	releaseTarget( freshTarget );
+	releaseRig( rig );
+
+	if( !ok )
+	{
+		std::printf( "render failed\n" );
+		return 1;
+	}
+
+	const bool pass = grownDiffer == 0 && freshDiffer == 0 && smooth > 0 && allSame && fewer && moved;
+	std::printf( "\n%s\n", pass               ? "grown buffers, the same picture"
+	                       : !moved           ? "FAIL: the music never moved the lattice, so this measured nothing"
+	                       : !fewer           ? "FAIL: the buffers still reallocate as the lattice moves"
+	                                          : "FAIL: a grown buffer changed the picture" );
+	return pass ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
 // --presets
 //---------------------------------------------------------------------------
 /// Presets survive every host behaviour.
@@ -2152,6 +2578,10 @@ int main( int argc, char** argv )
 		result = checkPresets();
 	else if( command == "--hosts" )
 		result = checkHosts();
+	else if( command == "--repeat" )
+		result = checkRepeat();
+	else if( command == "--buffers" )
+		result = checkBuffers();
 	else if( command == "--out" )
 		result = renderToFile( path, options );
 	else if( command == "--pipe" )

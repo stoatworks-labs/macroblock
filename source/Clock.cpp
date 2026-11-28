@@ -11,9 +11,19 @@ namespace
 constexpr int kClockVotes = 4;
 } // namespace
 
+bool Clock::repeatOf( double seconds )
+{
+	if( seconds >= 0.0 && seconds < kRepeatSeconds )
+		return ++repeatRun <= kMaxRepeats;
+
+	repeatRun = 0;
+	return false;
+}
+
 void Clock::Update( double hostTime )
 {
-	jumped = false;
+	jumped   = false;
+	repeated = false;
 
 	if( hostTime < 0.0 )
 	{
@@ -24,12 +34,40 @@ void Clock::Update( double hostTime )
 		const double raw =
 		    std::chrono::duration< double >( std::chrono::steady_clock::now() - startTime ).count();
 
+		//Two draws closer together than any frame are one instant drawn twice.
+		//Nothing moves, lastNow included, so a run of them cannot creep forward
+		//into looking like a frame.
+		if( lastNow >= 0.0 && repeatOf( raw - lastNow ) )
+		{
+			repeated = true;
+			return;
+		}
+
 		const double delta = lastNow >= 0.0 ? raw - lastNow : kMaxFrameSeconds;
 		jumped             = delta > kMaxFrameSeconds;
 		frameSeconds       = std::clamp( delta, kMinFrameSeconds, kMaxFrameSeconds );
 		now += frameSeconds;
 		lastNow = raw;
 		return;
+	}
+
+	//The same instant drawn again: Resolume calls SetTime with an unchanged
+	//time before each of its preview, output and thumbnail draws. Measured on
+	//the host's own clock rather than on the scaled one, so it is recognised
+	//before the unit is decided too -- a step of exactly zero is zero in any
+	//unit -- and decided BEFORE the calibration below, which must not see the
+	//repeat either: a vote taken against a wall time read a few hundred
+	//microseconds into the frame would measure the frame as several times
+	//faster than it is. Treated as seconds while undecided, which makes the
+	//test stricter, never looser, on a milliseconds host.
+	if( lastRawTime >= 0.0 && lastNow >= 0.0 )
+	{
+		const double unit = clockScale != 0.0 ? clockScale : 1.0;
+		if( repeatOf( ( hostTime - lastRawTime ) * unit ) )
+		{
+			repeated = true;
+			return;
+		}
 	}
 
 	//Decide the unit by measuring the host's clock against a real one. The ratio
@@ -75,6 +113,10 @@ void Clock::Update( double hostTime )
 		//Backwards counts as a jump too. A host that loops a clip or scrubs the
 		//transport hands over a negative delta, and an envelope asked to
 		//integrate one runs backwards through its own history.
+		//
+		//A delta of zero only reaches here from a stuck clock, past
+		//kMaxRepeats, and the clamp turns it into the shortest frame on
+		//purpose: that is what keeps a host that never moves time animating.
 		jumped       = delta < 0.0 || delta > kMaxFrameSeconds;
 		frameSeconds = std::clamp( delta, kMinFrameSeconds, kMaxFrameSeconds );
 		now += frameSeconds;
@@ -96,6 +138,8 @@ void Clock::Reset()
 	lastNow     = -1.0;
 	now         = 0.0;
 	jumped      = false;
+	repeated    = false;
+	repeatRun   = 0;
 	//clockScale deliberately survives: the host has not changed, and re-deciding
 	//costs several frames of wrong-rate envelopes every time Reset is hit.
 }

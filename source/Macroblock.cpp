@@ -1,4 +1,5 @@
 #include "Macroblock.h"
+#include "ArenaPresets.h"
 
 //The SDK's umbrella FFGLSDK.h pulls in every other scoped binding but leaves
 //this one out (SDK b1afaf9), so it has to be reached for by hand.
@@ -85,6 +86,17 @@ bool sameLattice( const sampling::Grid& a, const sampling::Grid& b )
 /// zero, and an unsigned 8-bit buffer cannot hold a negative number at all --
 /// which is a whole hemisphere of colours.
 constexpr GLint kBufferFormat = GL_RGBA16F;
+
+/// The smallest power of two that is at least `n`. What a growing buffer grows
+/// to, so it reaches any lattice in at most a dozen doublings however the music
+/// moves it, rather than reallocating a texel wider at a time on the way up.
+GLsizei powerOfTwoAtLeast( int n )
+{
+	GLsizei p = 1;
+	while( p < n )
+		p <<= 1;
+	return p;
+}
 } // namespace
 
 MacroblockPlugin::MacroblockPlugin()
@@ -231,6 +243,10 @@ MacroblockPlugin::MacroblockPlugin()
 	FFGLLog::LogToHost( "Created Macroblock effect" );
 
 	diag::init();
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &macroblock::diag::info );
 }
 
 HostValues MacroblockPlugin::hostValues() const
@@ -328,15 +344,45 @@ FFResult MacroblockPlugin::InitGL( const FFGLViewportStruct* vp )
 }
 
 bool MacroblockPlugin::ensureBuffers( const sampling::Grid& chroma, bool chromaActive,
-                                      const sampling::Grid& luma, bool lumaActive )
+                                      const sampling::Grid& luma, bool lumaActive, bool smooth )
 {
 	//Every allocation happens here, before anything binds a texture. See the
 	//declaration for what goes wrong otherwise, and note that it goes wrong on
 	//exactly one frame in a thousand -- the one that reallocates.
+	//
+	//Grown, not sized to the lattice, wherever only texelFetch reads the
+	//buffer. The reduce passes set their viewport to the lattice and fetch by
+	//integer texel against the lattice's own size, and Blocky fetches a clamped
+	//integer cell, so the part of a buffer beyond the lattice is never written
+	//and never read and nothing there needs clearing between frames.
+	//
+	//Smooth's grid is the exception, and stays exactly sized. It is the one
+	//buffer read through the sampler, bilinearly, on normalised coordinates --
+	//and the same coordinate rescaled into a larger texture does NOT reach the
+	//filter as the same sub-texel position. Measured on Apple silicon: even
+	//with a power-of-two buffer (so the rescale is exact in float), the edge
+	//texel copied outwards and the coordinate marked precise, four Smooth
+	//lattices in five came out with a few dozen pixels a bilinear weight step
+	//away from the exactly-sized render (mbtest --buffers found it). Not
+	//visible, but not the same picture -- and an in-shader bilinear would be
+	//a different picture everywhere. The rows buffers are the large ones,
+	//cells across by the full frame height, and they grow under Smooth too.
+	const auto rows = [ this ]( PassBuffer& buffer, const sampling::Grid& lattice ) {
+		if( exactBuffers )
+			return buffer.Ensure( lattice.x.cells, lattice.y.span, kBufferFormat );
+		return buffer.Reserve( powerOfTwoAtLeast( lattice.x.cells ), lattice.y.span, kBufferFormat );
+	};
+
+	const auto grid = [ this, smooth ]( PassBuffer& buffer, const sampling::Grid& lattice ) {
+		if( exactBuffers || smooth )
+			return buffer.Ensure( lattice.x.cells, lattice.y.cells, kBufferFormat );
+		return buffer.Reserve( powerOfTwoAtLeast( lattice.x.cells ), powerOfTwoAtLeast( lattice.y.cells ),
+		                       kBufferFormat );
+	};
+
 	if( chromaActive )
 	{
-		if( !chromaRows.Ensure( chroma.x.cells, chroma.y.span, kBufferFormat )
-		    || !chromaGrid.Ensure( chroma.x.cells, chroma.y.cells, kBufferFormat ) )
+		if( !rows( chromaRows, chroma ) || !grid( chromaGrid, chroma ) )
 		{
 			diag::error( "chroma buffers failed to allocate" );
 			return false;
@@ -345,8 +391,7 @@ bool MacroblockPlugin::ensureBuffers( const sampling::Grid& chroma, bool chromaA
 
 	if( lumaActive )
 	{
-		if( !lumaRows.Ensure( luma.x.cells, luma.y.span, kBufferFormat )
-		    || !lumaGrid.Ensure( luma.x.cells, luma.y.cells, kBufferFormat ) )
+		if( !rows( lumaRows, luma ) || !grid( lumaGrid, luma ) )
 		{
 			diag::error( "luma buffers failed to allocate" );
 			return false;
@@ -455,7 +500,14 @@ FFResult MacroblockPlugin::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 			bins[ i ] = info->elements[ i ].value;
 	}
 
-	analyser.Update( bins, binCount, clock.FrameSeconds(), audioSet.analysis );
+	//Not on an instant drawn again. Resolume draws each frame for its preview,
+	//its output and its thumbnails with the clock and the spectrum unchanged
+	//between, and each of those draws used to step every envelope and timer
+	//here by the clock's shortest frame -- so the audio side ran faster the
+	//more places the layer was on screen. The analyser holds, so the audio
+	//drive under the lattice below is what the frame's first draw measured.
+	if( !clock.Repeated() )
+		analyser.Update( bins, binCount, clock.FrameSeconds(), audioSet.analysis );
 
 	const float chromaDrive = analyser.Value( audioSet.chromaBand, audioSet.mode );
 	const float lumaDrive   = analyser.Value( audioSet.lumaBand, audioSet.mode );
@@ -472,7 +524,8 @@ FFResult MacroblockPlugin::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	lastChroma   = chroma;
 	lastLuma     = luma;
 
-	if( !ensureBuffers( chroma, chromaActive, luma, lumaActive ) )
+	if( !ensureBuffers( chroma, chromaActive, luma, lumaActive,
+	                    set.reconstruct == sampling::Reconstruct::Smooth ) )
 		return FF_FAIL;
 
 	//Both lattices are usually the same one -- Link is on by default and the two

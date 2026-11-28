@@ -23,6 +23,16 @@
 	takes a visible lurch for one frame. Clamping is one line and it is not
 	optional.
 
+	**Is this a frame at all?** Resolume renders the same instant more than once
+	-- the preview, the output, a thumbnail -- calling SetTime with the same time
+	before each, so the step between two of them is zero (measured in Arena
+	7.29). Clamped up to the shortest frame like any other short step, every one
+	of those draws moved the analyser on by 1/240 s: its release, hold, peak and
+	refractory timers ran fast whenever a preview was open, by an amount that
+	depended on how many monitors were showing the layer. A step under
+	kRepeatSeconds is therefore not clamped but reported as Repeated(), and
+	nothing moves.
+
 	This is vectrix's Clock with the sample-rate arithmetic removed -- that
 	plugin needs to know how many audio samples a frame is worth and this one
 	only needs the seconds. Kept as a copy rather than shared: the fleet has no
@@ -58,6 +68,14 @@ public:
 		return static_cast< float >( frameSeconds );
 	}
 
+	/// True when this call is the same instant drawn again: Now(),
+	/// FrameSeconds() and the unit calibration have not moved, and the caller
+	/// owes the audio analysis nothing. Never true together with Jumped().
+	bool Repeated() const
+	{
+		return repeated;
+	}
+
 	/// True on a frame whose raw delta was outside every plausible bound -- a
 	/// scrub, a stall, or the transport jumping. The audio analysis resets on
 	/// one rather than trying to follow it.
@@ -75,10 +93,28 @@ public:
 	void Reset();
 
 private:
-	/// Shorter than this is a duplicated call or a clock that has not moved;
-	/// longer is a stall or a scrub. Both are clamped rather than believed.
+	/// A frame shorter than this is clamped up to it, one longer (a stall or a
+	/// scrub) down to the other. A clock that has not moved at all is neither:
+	/// see Repeated().
 	static constexpr double kMinFrameSeconds = 1.0 / 240.0;
 	static constexpr double kMaxFrameSeconds = 1.0 / 24.0;
+
+	/// Closer together than this is the same instant drawn again. Half a
+	/// millisecond is 2000 fps, which no real frame rate reaches, and a host
+	/// repeating an instant hands over exactly the same time anyway.
+	static constexpr double kRepeatSeconds = 0.0005;
+
+	/// More repeats in a row than any host draws one instant for. Past this the
+	/// clock is stuck -- a host that never advances it, or one paused while the
+	/// picture still runs -- and every draw counts again, at the shortest
+	/// frame, exactly as it did before repeats were recognised. Without the cap
+	/// a host that never moves its clock would freeze the audio side solid.
+	static constexpr int kMaxRepeats = 8;
+
+	/// True for a step of `seconds` that is the same instant again, up to
+	/// kMaxRepeats of them in a row. Counts the run, and resets it on any step
+	/// that is not one.
+	bool repeatOf( double seconds );
 
 	std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
 
@@ -91,6 +127,8 @@ private:
 	double lastNow      = -1.0;
 	double frameSeconds = 1.0 / 60.0;
 	bool jumped         = false;
+	bool repeated       = false;
+	int repeatRun       = 0; ///< repeats in a row, so a stuck clock is told from a repeat
 };
 
 } // namespace macroblock
