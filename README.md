@@ -52,16 +52,16 @@ anything. The page says so itself. The numbers worth trusting are in
 
 ## Download
 
-**[v0.1.4](https://github.com/stoatworks-labs/macroblock/releases/tag/v0.1.4)** — prebuilt for macOS, Windows and Linux. Pick your platform:
+**[v0.1.5](https://github.com/stoatworks-labs/macroblock/releases/tag/v0.1.5)** — prebuilt for macOS, Windows and Linux. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`macroblock-0.1.4-macos-universal.dmg`](https://github.com/stoatworks-labs/macroblock/releases/download/v0.1.4/macroblock-0.1.4-macos-universal.dmg) | 211 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`macroblock-macos-universal.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-macos-universal.zip) | 167 KB |
-| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`macroblock-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-ofx-macos-universal.zip) | 233 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`macroblock-0.1.5-macos-universal.dmg`](https://github.com/stoatworks-labs/macroblock/releases/download/v0.1.5/macroblock-0.1.5-macos-universal.dmg) | 265 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`macroblock-macos-universal.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-macos-universal.zip) | 222 KB |
+| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`macroblock-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-ofx-macos-universal.zip) | 241 KB |
 
 </details>
 
@@ -70,9 +70,9 @@ anything. The page says so itself. The numbers worth trusting are in
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`macroblock-0.1.4-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/macroblock/releases/download/v0.1.4/macroblock-0.1.4-windows-x86_64-setup.exe) | 219 KB |
-| x64 · .zip archive | [`macroblock-windows-x86_64.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-windows-x86_64.zip) | 112 KB |
-| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`macroblock-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-ofx-windows-x86_64.zip) | 67 KB |
+| x64 · .exe installer | [`macroblock-0.1.5-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/macroblock/releases/download/v0.1.5/macroblock-0.1.5-windows-x86_64-setup.exe) | 264 KB |
+| x64 · .zip archive | [`macroblock-windows-x86_64.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-windows-x86_64.zip) | 138 KB |
+| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`macroblock-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/macroblock/releases/latest/download/macroblock-ofx-windows-x86_64.zip) | 66 KB |
 
 </details>
 
