@@ -43,8 +43,10 @@ consequence of that being true.
 
 ```
 ProcessOpenGL:
-  1 clock.Update( hostTime )        ms/seconds auto-detect; dt clamped
+  1 clock.Update( hostTime )        ms/seconds auto-detect; dt clamped;
+                                    a repeated instant flagged, not clamped
   2 analyser.Update( fft, dt )      64 bins -> per-band envelope, onset, gate
+                                    (not called at all on a repeated instant)
   3 controls::settings( ... )       0..1 -> a lattice, modulated by 2
   4 sampling::grid( ... )           block sizes and cell counts, per component
   5 reduce X   source -> (cells x height)   every pixel read ONCE
@@ -200,6 +202,58 @@ do — changing the threshold only decides whether the quiet ones also fire, and
 the maximum is the same either way. `sweep.py` sweeps it in Gate mode;
 `mbtest --audio` counts onsets, which is the only place that job is measured.
 
+### Resolume draws the same instant several times
+
+It draws each frame for its preview, its output and its thumbnails, calling
+SetTime with the **same** time before every one (measured in Arena 7.29).
+Anything that steps per call rather than per unit of time runs fast there, and
+faster the more places the layer is on screen. Until 0.1.5 the clock clamped a
+zero step up to its shortest frame, so every repeat moved every envelope, the
+peak, Step's hold and the onset refractory timer on by 1/240 s.
+
+The fix is in two places, and both are needed:
+
+- **`Clock::Repeated()`** reports a step under `kRepeatSeconds` (0.5 ms) instead
+  of clamping it, and `ProcessOpenGL` doesn't call the analyser on one. The
+  lattice is built from what the instant's first draw measured.
+- **A step with no time in it applies no coefficient.** `coefficient( 0, tau )`
+  used to return 1, the same as a time constant of zero, so a zero-length frame
+  dropped every falling envelope, the peak and a latched Step value straight to
+  their targets. It returns 0 now, and the zero test comes first so a Hold of
+  zero still lasts its frame when the frame is drawn twice.
+
+The other half of the rule: a clock that **never** moves is stuck, not
+repeating. After `kMaxRepeats` (8) repeats in a row every draw counts as the
+shortest frame again, so a host without a working clock still animates.
+`mbtest --repeat` checks both halves, on a stimulus built so each timer has
+something to get wrong; 16 of its 24 frames differed on the old code.
+
+### Bilinear filtering is not bit-stable across texture sizes
+
+With audio driving the block size the lattice changes nearly every frame, and
+until 0.1.5 every change destroyed and recreated two to four framebuffers. The
+rows buffers, and the grids under Blocky, now grow (`PassBuffer::Reserve`,
+grow-only) and the passes draw into the corner of the larger buffer. That is
+safe because only `texelFetch` reads them, by integer texel against the
+lattice's own size, so nothing outside the lattice is ever read or needs
+clearing.
+
+**Smooth's grids can't do that, and stay exactly sized** (`Ensure`). They are
+the one buffer read through the sampler, bilinearly, on normalised coordinates,
+and the same coordinate rescaled into a larger texture does not reach the
+filter as the same sub-texel position. On Apple silicon, even with a
+power-of-two buffer (so the rescale is exact in float), the edge texel copied
+outwards and the coordinate marked precise, four Smooth lattices in five came
+out with a few dozen pixels a bilinear weight step away from the exactly-sized
+render. Not visible, but not the same picture, and an in-shader bilinear would
+be a different picture everywhere. The rows buffers are the large ones (cells
+across by the whole frame height), and they grow under Smooth too.
+
+`mbtest --buffers` is what found it: 536 lattices against an exactly-sized
+render (the old policy, kept behind `SetExactBuffersForTest`), 0 differ, and an
+audio-driven run with the allocations down at least tenfold (Blocky: 394 to 6
+over 300 frames).
+
 ### GLSL reserved words
 
 `smooth` is an interpolation qualifier, so the reconstruction uniform is
@@ -271,8 +325,11 @@ deterministic.
 | `--full` | the end stop is one chroma value for the whole canvas, and it is the frame's own mean | — |
 | `--audio` | silence stays silent, bands are separate, Step latches, Gate snaps, Sensitivity moves the threshold | that any of it feels musical |
 | `--presets` | every preset is alive, distinct, and lands on the same block size at 720p, 1080p, 1440p and 4K | that any of them looks good |
+| `--repeat` | an instant drawn three times leaves the analyser, the lattice and the picture where one draw does, and a clock that never moves still animates | how many times Resolume really draws on a given machine |
+| `--buffers` | grown buffers give the same picture, to the bit, as exactly sized ones across 536 lattices, with the allocations down at least tenfold | that the GPU in Arena filters the way this one does |
 | `tools/sweep.py` | every parameter changes the output | that it changes it *correctly* |
 | `demo/tools/check_shaders.py` | the demo runs the plugin's own GLSL | that the demo's *ported* arithmetic still agrees |
+| `tools/arena_presets_table.py --check`, kit `build . --check` | Resolume's preset menu matches `Presets.h`, and the compiled-in XML matches that | that Arena recalls them (that is `arena_presets.py check`, run against a live Arena) |
 
 `mbtest --pipe` is not a test — it is how footage is rendered. Frames in as raw
 RGBA on stdin, out on stdout, with `--script` for a cue sheet of parameter moves
@@ -290,6 +347,64 @@ a control can be stone dead while everything compiles, links, loads and renders.
 
 ---
 
+## Resolume's own preset menu, from 0.1.5
+
+The plugin carries twelve Arena-native presets and writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Macroblock/` (Avenue's own
+folder in Avenue) on first load: the ten rows of `source/Presets.h`, plus two
+the Preset control doesn't have, from `presets/arena-extra.json`.
+
+```
+source/Presets.h  +  presets/arena-extra.json
+        │  tools/arena_presets_table.py
+        ▼
+presets/arena.json
+        │  arena_presets.py build .   (stoatworks-backend/resolume-presets)
+        ▼
+presets/arena/Video Effects/SW Macroblock/*.xml
+        │  arena_presets_embed(macroblock_core … MB01)   CMakeLists.txt
+        ▼
+compiled in; installBundled( &macroblock::diag::info ) in the constructor
+```
+
+`tools/verify.sh` checks both arrows are current. The kit lives outside this
+repo, so a machine without the stoatworks-backend checkout skips the XML half.
+`source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored: fix
+the master and re-run `resolume-presets/sync.sh`.
+
+The installer runs once per process and only in Arena or Avenue. It keeps a
+ledger (key MB01) in Application Support / %APPDATA%, never deletes, and never
+overwrites a file it didn't write or one the user has edited since.
+`STOATWORKS_ARENA_PRESETS=off` stops it writing anything.
+
+Traps:
+
+- **`keep` is what a preset must not reset.** The kit writes every control it
+  isn't told to keep at its default. `KEEP` in the table script is the whole
+  audio group (Audio, Audio Mode, both amounts and bands, Attack, Release,
+  Sensitivity, Hold), Show Grid and Mix, plus Arena's own Opacity, which Arena
+  adds to every effect. Picking 4:2:0 is a statement about the lattice, not
+  about whether the effect is listening.
+- **A colon can't be in a file name**, and Arena lists a preset by its file
+  name. The ratio rows are filed as `4-2-2`, `4-2-0`, `4-1-1 (DV)` and
+  `4-1-0 (Video CD)`; the Preset choice they set keeps the colon, since that is
+  the plugin's own option name. The kit drops commas and refuses colons.
+- **Choices are written by option name.** The table looks the row's number up
+  in `presets/arena-schema.json`'s `values`, never as a position in the list, so
+  reordering a list can't shift a preset onto the wrong option. The schema is
+  harvested from Arena itself.
+- **The extras don't set Preset**, so it is written at its default, Custom.
+  That is right: they aren't in the Preset control's table.
+- **The installer never removes a preset you drop.** Remove a row and its file
+  stays on every machine that already has it.
+
+What the host has checked: in Arena 7.29 on macOS every one of the twelve is
+listed in the preset menu and recalls exactly the values `presets/arena.json`
+asks for (`arena_presets.py check`). That check sets values and reads them
+back over REST; it never looks at the picture. On Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 31 controls as they should be, draws, and lists all twelve presets, each recalling exactly.
+
+---
+
 ## What is genuinely verified, and what is assumed
 
 **Verified**, by `tools/verify.sh` on one M4 Max:
@@ -298,11 +413,21 @@ a control can be stone dead while everything compiles, links, loads and renders.
 - The macOS bundles are universal (checked with `lipo`, not the build log) and
   export `plugMain` / `OfxGetPlugin`, with the registration surviving the link.
 - The demo page runs the plugin's shaders character for character.
+- Resolume's preset menu matches `Presets.h`, and the compiled-in XML matches
+  that (when the stoatworks-backend checkout is there).
+
+**Verified in the host:** v0.1.5 has been loaded in Arena 7.29 on macOS, and
+every preset in Resolume's own menu is listed and recalls exactly the values
+`presets/arena.json` asks for (`arena_presets.py check`). The controls and
+their dropdown options are as Arena lists them: `presets/arena-schema.json` is
+harvested from it. That check sets values and reads them back; it never looks
+at the picture. v0.1.5 on Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 31 controls as they should be, draws, and lists all twelve presets, each recalling exactly.
 
 **Assumed, and not yet checked:**
 
-- **Never rendered through Resolume.** The parameter groups, the dropdowns, the
-  FFT buffer parameter and Arena's real texture sizes are all unconfirmed.
+- **Nobody has looked at its picture in Resolume.** The parameter groups, what
+  Arena's FFT buffer carries and Arena's real texture sizes are unconfirmed.
+  The repeat-draw and buffer fixes are proved in `mbtest`, not in Arena.
 - **The audio side has been driven by real music, but not by Resolume's
   spectrum.** `tools/spectrum.py` analyses an audio file and `mbtest --pipe
   --spectrum` pushes the result in through `SetParamElementValue` — the same
@@ -324,7 +449,8 @@ a control can be stone dead while everything compiles, links, loads and renders.
   whether a host hands over the premultiplication state this expects.
 - **Whether the input is genuinely premultiplied.** The chain divides alpha out
   on the way in, and opaque footage looks right either way.
-- The Windows build has never been run.
+- The Windows build: no earlier release was run, and v0.1.5 on Windows:
+  in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 31 controls as they should be, draws, and lists all twelve presets, each recalling exactly.
 - No performance figure comes from anything but reasoning about tap counts.
 
 ---

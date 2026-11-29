@@ -152,6 +152,39 @@ can take the grid *down* as well as up. The amount is added to the control, not
 multiplied by it, so the same setting means the same swing wherever the slider
 is parked.
 
+From v0.1.5 the audio side keeps time when Resolume draws a layer more than once
+(its preview, its output, its thumbnails). Each of those draws used to move the
+envelopes, the hold, the peak and the onset timing on, so the audio side ran
+fast whenever a preview was open. A repeated draw of the same instant now moves
+nothing, and a host whose clock never moves still animates.
+
+### Presets in Resolume's preset menu
+
+From v0.1.5 Resolume's own preset menu (the dropdown at the top of the effect's
+panel) has twelve: the ten factory presets (4:2:2, 4:2:0, 4:1:1 (DV), 4:1:0
+(Video CD), Cheap Converter, Colour Bleed, Single Chroma, Luma Mosaic, Blocks
+and Wrong Space), which also set the Preset control so the two agree, plus two
+the control doesn't have:
+
+- **Chunky Pixels**: both lattices at 64 px, on powers of two.
+- **Broadcast Smear**: horizontal-only chroma blocks, Rec. 601, reconstructed
+  smoothly and co-sited.
+
+Resolume's menu lists the sampling ratios with hyphens, as **4-2-2**, **4-2-0**,
+**4-1-1 (DV)** and **4-1-0 (Video CD)**, because a colon can't be in a file name.
+The Preset control keeps its colons.
+
+There's nothing to install: the first time Arena or Avenue loads Macroblock, it
+writes them into `Documents/Resolume Arena/Presets/Video Effects/SW Macroblock/`
+(Avenue's own folder in Avenue) before Resolume reads that folder. Loaded
+anywhere but Resolume, it writes nothing. Like the Preset control, they leave
+the whole audio group alone (Audio, Audio Mode, Chroma and Luma Audio, Chroma
+and Luma Band, Attack, Release, Sensitivity and Hold), and Show Grid, Mix and
+Arena's own Opacity too. Macroblock only replaces a preset it wrote and you
+haven't changed: edit one and yours stays, delete one and it stays gone. Delete
+the folder to get them all back, or set `STOATWORKS_ARENA_PRESETS=off` to stop it
+writing anything.
+
 ## How it works
 
 Per frame, and only what is needed:
@@ -175,6 +208,16 @@ gather costs B² taps per output texel; separated, the frame's total is exactly
 W×H taps at every block size. A two-pixel chroma block and a whole-canvas one
 read the frame the same number of times, so there is nothing to trade.
 
+**The buffers grow rather than being rebuilt.** With audio driving the block size
+the lattice changes almost every frame, and up to v0.1.4 every change recreated
+the buffers the reduction draws into. From v0.1.5 they grow to the largest
+lattice they've been asked for and are reused. With the default Blocky
+reconstruction that all but stops the reallocation (394 allocations over 300
+frames became 6). With Smooth the large buffers stop reallocating and the small
+block grids still follow the block size exactly, because the GPU's bilinear
+filter doesn't give the same answer to the bit at every texture size. The
+picture is unchanged either way.
+
 ## Status
 
 Everything below is measured by `tools/verify.sh` on one machine rather than asserted:
@@ -191,7 +234,10 @@ Everything below is measured by `tools/verify.sh` on one machine rather than ass
 | `--full` | at the end stop every pixel carries one chroma value, and it is the frame's own mean |
 | `--audio` | silence stays silent, the bands are separate, Step latches, Gate snaps, Sensitivity moves the threshold |
 | `--presets` | every preset is alive and distinct, and the four format presets land on the right block size at 720p, 1080p, 1440p and 4K |
+| `--repeat` | every frame drawn three times at the same time, as Resolume draws it, leaves the audio analysis, the lattice and the picture where drawing it once does, and a clock that never moves still animates (16 of 24 frames differed on the old code) |
+| `--buffers` | grown buffers give the picture exactly sized ones did, across 536 lattices and an audio-driven run, with the reallocations cut at least tenfold |
 | `sweep.py` | all 24 controls change the picture |
+| Arena presets | Resolume's preset menu still matches the Preset control (`tools/arena_presets_table.py --check`), and the compiled-in XML matches that (the preset kit's `build . --check`) |
 
 The audio side has also been driven by real music: `tools/spectrum.py`
 analyses an audio file and `mbtest --pipe --spectrum` feeds the result to the
@@ -199,11 +245,18 @@ plugin through the same call Resolume makes, so the analyser and the onset
 detector have been exercised on real audio rather than on a synthetic click
 train.
 
-**Not yet verified:** it's never been run inside Resolume, or in any OpenFX
-host. Nothing here knows what Resolume's 64 spectrum bins mean in hertz: the
-bands are defined on bin *indices*, and the mapping is an assumption that only a
-session in Arena can settle. The Windows build compiles but has never been run.
-`AGENTS.md` has the full list.
+**In Resolume:** as of v0.1.5 it has been loaded in Arena 7.29 on macOS, where
+every preset in Resolume's own menu is listed and recalls exactly the values it
+should (`arena_presets.py check`, from stoatworks-backend/resolume-presets). That
+check sets values and reads them back; it never looks at the picture. v0.1.5 on
+Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 31 controls as they should be, draws, and lists all twelve presets, each recalling exactly.
+
+**Not yet verified:** nobody has looked at its picture inside Resolume, and it
+has never been run in any OpenFX host. Nothing here knows what Resolume's 64
+spectrum bins mean in hertz: the bands are defined on bin *indices*, and the
+mapping is an assumption that only a session in Arena with audio playing can
+settle. The repeat-draw and buffer fixes are proved in the harness, not in
+Resolume. `AGENTS.md` has the full list.
 
 ## Building
 

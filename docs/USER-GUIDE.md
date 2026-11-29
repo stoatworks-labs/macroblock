@@ -19,12 +19,17 @@ onto a coarse lattice and started bleeding across the band boundaries.*
 > **bit-identical** to its input, not just close. All 24 controls are measured to change the picture.
 >
 > The audio side has been driven by real music through the same call Resolume makes, so the
-> analyser and the onset detector have been exercised on more than a test tone.
+> analyser and the onset detector have been exercised on more than a test tone. From v0.1.5 it is
+> also drawn three times at each instant, the way Resolume draws a layer, and keeps the same time
+> as drawing it once.
 >
-> **It hasn't yet been run inside Resolume, or in any OpenFX host.** Nothing here knows what
-> Resolume's spectrum bins mean in hertz, so which frequencies Low, Mid and High actually pick up
-> in Arena is an assumption. The Windows build is made in CI and has never been run. None of it has
-> been used on a live show.
+> **v0.1.5 has been loaded in Arena 7.29 on macOS**, where every preset in
+> [Resolume's own preset menu](#presets-in-resolumes-preset-menu) is listed and recalls exactly the
+> values it should. That check sets values and reads them back; it never looks at the picture.
+> Nobody has yet looked at the picture inside Resolume, and it hasn't been run in any OpenFX host.
+> Nothing here knows what Resolume's spectrum bins mean in hertz, so which frequencies Low, Mid and
+> High actually pick up in Arena is an assumption. The Windows build is made in CI; v0.1.5 on
+> Windows: in Arena 7.27.1 in a virtual machine with no graphics card, the CI build loads with all 31 controls as they should be, draws, and lists all twelve presets, each recalling exactly. None of it has been used on a live show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
 
@@ -90,6 +95,34 @@ anything in the Audio group, on purpose, so a preset can't rewire your show to a
 halfway through without telling you.
 
 Move any control a preset covers and the menu falls back to **Custom**.
+
+### Presets in Resolume's preset menu
+
+From v0.1.5 the same ten are in Resolume's own preset menu too (the dropdown at the top of the
+effect's panel), with two more the Preset control doesn't have:
+
+- **Chunky Pixels**: both lattices at 64 px, linked, with Block Steps on *Powers of 2*. A plain
+  square mosaic, in colour and brightness alike.
+- **Broadcast Smear**: horizontal-only chroma blocks (8 px across, a single pixel tall), Rec. 601,
+  *Smooth* and *co-sited*, with the luma untouched. Colour slides sideways off its edges rather
+  than tiling.
+
+That's twelve. Picking one of the ten from Resolume's menu also sets the Preset control, so the two
+agree; the two extras set it to **Custom**. Resolume's menu spells the sampling ratios with hyphens, as **4-2-2**, **4-2-0**, **4-1-1
+(DV)** and **4-1-0 (Video CD)**, because a colon can't be in a file name; the Preset control keeps
+its colons.
+
+There's nothing to install. The first time Arena or Avenue loads Macroblock, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Macroblock/` (Avenue's own folder in Avenue)
+before Resolume reads that folder. Loaded anywhere but Resolume, it writes nothing.
+
+They leave the same things alone as the Preset control: the whole Audio group (Audio, Audio Mode,
+Chroma Audio, Chroma Band, Luma Audio, Luma Band, Attack, Release, Sensitivity and Hold), Show
+Grid, Mix, and Arena's own Opacity.
+
+Macroblock only replaces a preset it wrote and you haven't changed. Edit one and yours stays;
+delete one and it stays gone. Delete the `SW Macroblock` folder to get all twelve back, or set
+`STOATWORKS_ARENA_PRESETS=off` in the environment Resolume starts in to stop it writing anything.
 
 ---
 
@@ -161,6 +194,13 @@ It has no effect in Follow.
 **Hold** is Step only: how long a latched size takes to decay. At zero each hit is a spike; several
 seconds and the size barely moves between beats.
 
+Resolume often draws a layer more than once at the same moment: for its preview, its output and
+its thumbnails. Up to v0.1.4 each of those draws moved the envelopes, the hold and the onset timing
+on, so with a preview open the audio side ran fast: Release and Hold were shorter than you set
+them. From v0.1.5 a repeated draw of the same instant moves nothing, so Attack, Release and Hold
+mean the same time however many times Resolume draws. A host whose clock never moves at all still
+animates.
+
 ### A patch that works
 
 Preset **Blocks**, Audio Mode **Step**, Chroma Band **Low**, Chroma Audio about three-quarters,
@@ -204,3 +244,11 @@ same amount of work. There's no quality setting, because there's nothing to trad
 
 Chroma and luma on the *same* lattice cost no more than chroma alone; on different lattices it's
 roughly double.
+
+With audio moving the block size, the lattice changes almost every frame. Up to v0.1.4 each change
+rebuilt the GPU buffers the effect works in; from v0.1.5 they grow to the largest lattice they've
+been asked for and are reused, so a show with the audio up isn't allocating memory every frame.
+Under *Blocky* reconstruction that is nearly all of it (394 allocations over 300 frames became 6).
+Under *Smooth* the large buffers are reused and the small block grids are still made to fit
+exactly, because the GPU's smoothing doesn't give the same answer to the bit at every buffer size.
+The picture is the same either way.
