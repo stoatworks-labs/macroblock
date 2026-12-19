@@ -20,7 +20,7 @@ namespace stoatworks::about
     inline constexpr auto guide = "https://stoatworks-labs.com/software/macroblock/guide/";
     inline constexpr auto page = "https://stoatworks-labs.com/software/macroblock/";
     inline constexpr auto repo = "https://github.com/stoatworks-labs/macroblock";
-    inline constexpr auto versionFallback = "v0.1.5";
+    inline constexpr auto versionFallback = "v0.1.6";
 
     inline constexpr auto org = "Stoatworks Labs";
     inline constexpr auto home = "https://stoatworks-labs.com";
